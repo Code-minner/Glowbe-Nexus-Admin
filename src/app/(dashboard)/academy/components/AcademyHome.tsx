@@ -1,0 +1,122 @@
+"use client";
+
+import { useState } from "react";
+import { ExportSquareIcon } from "@/app/(dashboard)/dashboard/components/kpi-icons";
+import CataloguePanel from "./CataloguePanel";
+import PrivateApplicationsPanel from "./PrivateApplicationsPanel";
+import PurchasesPanel from "./PurchasesPanel";
+
+type PageTab = "catalogue" | "purchases" | "private";
+type CatalogueKind = "courses" | "mentorship";
+
+const TABS = [
+  { key: "catalogue" as const, label: "Catalogue" },
+  { key: "purchases" as const, label: "Purchases" },
+  { key: "private" as const, label: "Private applications" },
+];
+
+const SUBTITLES: Record<PageTab, string> = {
+  catalogue: "Courses and mentorship tiers, their prices and the access links buyers receive.",
+  purchases: "Course and mentorship orders, payment status and access-link delivery.",
+  private: "Applicants pay a $50 consultation fee, book on Calendly, then you convert or decline.",
+};
+
+export default function AcademyHome() {
+  const [tab, setTab] = useState<PageTab>("catalogue");
+  const [catalogueKind, setCatalogueKind] = useState<CatalogueKind>("courses");
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="font-dm text-[24px] font-semibold tracking-[-0.48px] text-black">
+            Academy
+          </h1>
+          <p className="mt-1 max-w-[640px] font-dm text-[16px] leading-6 tracking-[-0.32px] text-[#6C6C6C]">
+            {SUBTITLES[tab]}
+          </p>
+        </div>
+
+        {tab === "catalogue" ? (
+          <button
+            type="button"
+            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#1E304C] px-3.5 text-[14px] font-medium tracking-[-0.28px] text-white hover:bg-[#162338]"
+          >
+            <span className="text-[18px] leading-none">+</span>
+            {catalogueKind === "courses" ? "Add course" : "Add tier"}
+          </button>
+        ) : tab === "purchases" ? (
+          <button
+            type="button"
+            className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg border border-[#E7E7E7] bg-white px-3 py-2 text-[14px] font-medium tracking-[-0.28px] text-black hover:bg-[#F9F9F9]"
+          >
+            <ExportSquareIcon />
+            Export CSV
+          </button>
+        ) : null}
+      </div>
+
+      <div className="border-b border-[#E7E7E7]">
+        <div className="flex items-center gap-7">
+          {TABS.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setTab(item.key)}
+              className={`relative px-0.5 pb-3 text-[16px] tracking-[-0.32px] transition ${
+                tab === item.key
+                  ? "font-semibold text-[#2A446B]"
+                  : "font-medium text-[#6C6C6C] hover:text-[#242424]"
+              }`}
+            >
+              {item.label}
+              {tab === item.key ? (
+                <span className="absolute inset-x-0 -bottom-px h-0.5 bg-[#2A446B]" />
+              ) : null}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {tab === "catalogue" ? (
+        <div className="space-y-4">
+          <div className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-full bg-[#F9F9F9] p-1">
+            {(
+              [
+                { key: "courses" as const, label: "Courses", count: "3" },
+                { key: "mentorship" as const, label: "Mentorship tiers", count: "3" },
+              ] as const
+            ).map((item) => {
+              const active = catalogueKind === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setCatalogueKind(item.key)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[14px] tracking-[-0.28px] transition ${
+                    active
+                      ? "bg-white font-semibold text-black shadow-[0px_1.5px_4px_-1px_rgba(16,25,40,0.07)]"
+                      : "font-medium text-[#6C6C6C] hover:text-[#242424]"
+                  }`}
+                >
+                  {item.label}
+                  <span
+                    className={`rounded-full px-1.5 py-px text-[12px] font-medium tracking-[-0.24px] ${
+                      active ? "bg-[#EAECF0] text-[#2A446B]" : "bg-[#F9F9F9] text-[#6C6C6C]"
+                    }`}
+                  >
+                    {item.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <CataloguePanel catalogueKind={catalogueKind} />
+        </div>
+      ) : null}
+
+      {tab === "purchases" ? <PurchasesPanel /> : null}
+      {tab === "private" ? <PrivateApplicationsPanel /> : null}
+    </div>
+  );
+}
