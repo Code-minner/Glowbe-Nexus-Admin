@@ -1,25 +1,92 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
-import { EyeIcon, EyeOffIcon } from "@/components/icons";
+import { FormEvent, Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { EyeIcon, EyeOffIcon, GoogleIcon } from "@/components/icons";
+import {
+  AuthApiError,
+  assertAdmin,
+  authRequest,
+  clearPre2fa,
+  clearSession,
+  googleAuthStartUrl,
+  notifyUserUpdated,
+  savePre2fa,
+  saveSession,
+  type CurrentUser,
+} from "@/lib/auth-api";
 
-export default function LoginForm() {
+function LoginFormInner() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
+  useEffect(() => {
+    const googleError = searchParams.get("error");
+    if (googleError) setError(googleError);
+
+    if (searchParams.get("google2fa") === "1") {
+      const token = searchParams.get("pre2faToken");
+      const email = searchParams.get("email") || "";
+      if (token) {
+        savePre2fa(token, email);
+        router.replace("/login/2fa");
+      }
+    }
+  }, [searchParams, router]);
+
+  function startGoogle() {
+    window.location.href = googleAuthStartUrl("/dashboard");
+  }
+
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const email = String(form.get("email") || "");
+    const password = String(form.get("password") || "");
     setError("");
     setPending(true);
 
-    // UI-only for now. Wire to admin auth API next.
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    setPending(false);
-    router.push("/login/2fa");
+    try {
+      const result = await authRequest<{
+        accessToken?: string;
+        refreshToken?: string;
+        requires2fa?: boolean;
+        pre2faToken?: string;
+        email?: string;
+        user?: CurrentUser;
+      }>("/api/auth/login", { email, password, audience: "admin" });
+
+      if (result.data?.requires2fa && result.data.pre2faToken) {
+        savePre2fa(result.data.pre2faToken, result.data.email || email);
+        router.push("/login/2fa");
+        return;
+      }
+
+      if (result.data?.user && !assertAdmin(result.data.user)) {
+        clearSession();
+        setError("Staff access only");
+        return;
+      }
+
+      if (result.data?.accessToken && result.data.refreshToken) {
+        saveSession(result.data.accessToken, result.data.refreshToken);
+        if (result.data.user) notifyUserUpdated(result.data.user);
+      }
+      clearPre2fa();
+      router.push("/dashboard");
+    } catch (err) {
+      if (err instanceof AuthApiError) {
+        setError(err.message || "Could not sign in");
+        return;
+      }
+      setError(err instanceof Error ? err.message : "Could not sign in");
+    } finally {
+      setPending(false);
+    }
   }
 
   return (
@@ -29,7 +96,22 @@ export default function LoginForm() {
       </h1>
       <p className="mt-2 text-[14px] text-muted">Sign in with your Glowbe Nexus staff account</p>
 
-      <form onSubmit={onSubmit} className="mt-8 space-y-4">
+      <button
+        type="button"
+        onClick={startGoogle}
+        className="mt-7 flex w-full items-center justify-center gap-2 rounded-xl bg-[#F3F4F6] px-4 py-3 text-sm font-medium text-foreground transition-colors hover:bg-[#EBECEF]"
+      >
+        <GoogleIcon />
+        Sign in with Google
+      </button>
+
+      <div className="my-6 flex items-center gap-3">
+        <div className="h-px flex-1 bg-line" />
+        <span className="text-[12px] font-medium uppercase tracking-wide text-muted">OR</span>
+        <div className="h-px flex-1 bg-line" />
+      </div>
+
+      <form onSubmit={onSubmit} className="space-y-4">
         <label className="block">
           <span className="mb-1.5 block text-[13px] font-medium text-foreground">Work email</span>
           <input
@@ -37,7 +119,7 @@ export default function LoginForm() {
             name="email"
             type="email"
             autoComplete="username"
-            defaultValue="tolu.bakare@glowbenexus.com"
+            placeholder="name@glowbenexus.com"
             className="w-full rounded-xl border border-line bg-white px-4 py-3 text-sm text-foreground outline-none transition focus:border-brand"
           />
         </label>
@@ -55,7 +137,7 @@ export default function LoginForm() {
               name="password"
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
-              defaultValue="password"
+              placeholder="Enter your password"
               className="w-full rounded-xl border border-line bg-white px-4 py-3 pr-11 text-sm text-foreground outline-none transition focus:border-brand"
             />
             <button
@@ -85,5 +167,13 @@ export default function LoginForm() {
         Ask a Super Admin to invite you.
       </p>
     </div>
+  );
+}
+
+export default function LoginForm() {
+  return (
+    <Suspense fallback={<p className="text-sm text-muted">Loading...</p>}>
+      <LoginFormInner />
+    </Suspense>
   );
 }
